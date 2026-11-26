@@ -1,0 +1,122 @@
+openapi: 3.0.3
+info:
+  title: Orders API
+  version: 1.0.0
+  description: Creates orders from carts by consuming the carts contract.
+servers:
+  - url: http://localhost:8082
+paths:
+  /orders:
+    post:
+      operationId: createOrder
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Retries with the same key return the original order with 200.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cart_id]
+              properties:
+                cart_id:
+                  type: string
+      responses:
+        "201":
+          $ref: "#/components/responses/Order"
+        "200":
+          $ref: "#/components/responses/Order"
+        "400":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /orders/{id}:
+    get:
+      operationId: getOrder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Order"
+        "404":
+          $ref: "#/components/responses/Error"
+components:
+  responses:
+    Order:
+      description: Order
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Order"
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Order:
+      type: object
+      required: [id, cart_id, customer_id, currency, status, lines, total, created_at]
+      properties:
+        id:
+          type: string
+        cart_id:
+          type: string
+        customer_id:
+          type: string
+        currency:
+          type: string
+        status:
+          type: string
+          enum: [pending_payment]
+        lines:
+          type: array
+          items:
+            type: object
+            required: [sku, quantity, unit_price, subtotal]
+            properties:
+              sku:
+                type: string
+              quantity:
+                type: integer
+              unit_price:
+                type: integer
+                format: int64
+              subtotal:
+                type: integer
+                format: int64
+        total:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [bad_request, invalid_input, cart_not_found, empty_cart, idempotency_key_reused, cart_closed, order_not_found, carts_unavailable, carts_contract_violation, internal]
+            message:
+              type: string

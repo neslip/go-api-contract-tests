@@ -1,0 +1,19 @@
+services:
+  carts:
+    build: .
+    entrypoint: ["/app/carts"]
+    environment:
+      PORT: "8081"
+    ports:
+      - "8081:8081"
+
+  orders:
+    build: .
+    entrypoint: ["/app/orders"]
+    environment:
+      PORT: "8082"
+      CARTS_URL: http://carts:8081
+    ports:
+      - "8082:8082"
+    depends_on:
+      - carts

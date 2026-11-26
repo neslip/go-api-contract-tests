@@ -1,0 +1,202 @@
+{
+  "info": {
+    "name": "carts -> orders contract",
+    "description": "End-to-end smoke test of the carts and orders services. Run with `make newman` while `docker compose up` is running.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Create cart",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('201 Created', () => pm.response.to.have.status(201));",
+              "const cart = pm.response.json();",
+              "pm.test('cart is open and empty', () => {",
+              "  pm.expect(cart.status).to.eql('open');",
+              "  pm.expect(cart.items).to.have.lengthOf(0);",
+              "});",
+              "pm.environment.set('cartId', cart.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"customer_id\":\"cus_demo\",\"currency\":\"PYG\"}" },
+        "url": "{{cartsUrl}}/carts"
+      }
+    },
+    {
+      "name": "Add item SKU-1",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"sku\":\"SKU-1\",\"quantity\":2,\"unit_price\":1000}" },
+        "url": "{{cartsUrl}}/carts/{{cartId}}/items"
+      }
+    },
+    {
+      "name": "Add item SKU-2",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('total is the sum of subtotals', () => pm.expect(pm.response.json().total).to.eql(2500));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"sku\":\"SKU-2\",\"quantity\":1,\"unit_price\":500}" },
+        "url": "{{cartsUrl}}/carts/{{cartId}}/items"
+      }
+    },
+    {
+      "name": "Invalid quantity",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('422', () => pm.response.to.have.status(422));",
+              "pm.test('error code', () => pm.expect(pm.response.json().error.code).to.eql('invalid_input'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"sku\":\"SKU-3\",\"quantity\":0,\"unit_price\":500}" },
+        "url": "{{cartsUrl}}/carts/{{cartId}}/items"
+      }
+    },
+    {
+      "name": "Create order",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('201 Created', () => pm.response.to.have.status(201));",
+              "const order = pm.response.json();",
+              "pm.test('order snapshot', () => {",
+              "  pm.expect(order.total).to.eql(2500);",
+              "  pm.expect(order.lines).to.have.lengthOf(2);",
+              "  pm.expect(order.status).to.eql('pending_payment');",
+              "});",
+              "pm.environment.set('orderId', order.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "order-{{cartId}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"cart_id\":\"{{cartId}}\"}" },
+        "url": "{{ordersUrl}}/orders"
+      }
+    },
+    {
+      "name": "Replay order with same Idempotency-Key",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 replay', () => pm.response.to.have.status(200));",
+              "pm.test('same order', () => pm.expect(pm.response.json().id).to.eql(pm.environment.get('orderId')));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "order-{{cartId}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"cart_id\":\"{{cartId}}\"}" },
+        "url": "{{ordersUrl}}/orders"
+      }
+    },
+    {
+      "name": "Second order for the same cart",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('409', () => pm.response.to.have.status(409));",
+              "pm.test('cart_closed', () => pm.expect(pm.response.json().error.code).to.eql('cart_closed'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"cart_id\":\"{{cartId}}\"}" },
+        "url": "{{ordersUrl}}/orders"
+      }
+    },
+    {
+      "name": "Get order",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{ordersUrl}}/orders/{{orderId}}"
+      }
+    },
+    {
+      "name": "Cart is checked out",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('checked_out', () => pm.expect(pm.response.json().status).to.eql('checked_out'));"]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{cartsUrl}}/carts/{{cartId}}"
+      }
+    }
+  ]
+}

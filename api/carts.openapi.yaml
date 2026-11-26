@@ -1,0 +1,204 @@
+openapi: 3.0.3
+info:
+  title: Carts API
+  version: 1.0.0
+  description: |
+    Provider contract for the carts service. Every response the service can
+    return must be documented here: the contract tests fail on undocumented
+    status codes and on documented status codes that are never exercised.
+servers:
+  - url: http://localhost:8081
+paths:
+  /carts:
+    post:
+      operationId: createCart
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCartRequest"
+      responses:
+        "201":
+          $ref: "#/components/responses/Cart"
+        "400":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /carts/{id}:
+    parameters:
+      - $ref: "#/components/parameters/CartID"
+    get:
+      operationId: getCart
+      responses:
+        "200":
+          $ref: "#/components/responses/Cart"
+        "404":
+          $ref: "#/components/responses/Error"
+  /carts/{id}/items:
+    parameters:
+      - $ref: "#/components/parameters/CartID"
+    post:
+      operationId: addItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddItemRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/Cart"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /carts/{id}/items/{sku}:
+    parameters:
+      - $ref: "#/components/parameters/CartID"
+      - name: sku
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: removeItem
+      responses:
+        "200":
+          $ref: "#/components/responses/Cart"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /carts/{id}/checkout:
+    parameters:
+      - $ref: "#/components/parameters/CartID"
+    post:
+      operationId: checkoutCart
+      description: Freezes the cart. Succeeds at most once per cart.
+      responses:
+        "200":
+          $ref: "#/components/responses/Cart"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+components:
+  parameters:
+    CartID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    Cart:
+      description: Cart
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Cart"
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    CreateCartRequest:
+      type: object
+      required: [customer_id, currency]
+      properties:
+        customer_id:
+          type: string
+          minLength: 1
+          example: cus_1
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+          example: PYG
+    AddItemRequest:
+      type: object
+      required: [sku, quantity, unit_price]
+      properties:
+        sku:
+          type: string
+          minLength: 1
+          example: SKU-123
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 99
+        unit_price:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Price in minor units
+    Item:
+      type: object
+      required: [sku, quantity, unit_price, subtotal]
+      properties:
+        sku:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 99
+        unit_price:
+          type: integer
+          format: int64
+          minimum: 1
+        subtotal:
+          type: integer
+          format: int64
+          minimum: 1
+    Cart:
+      type: object
+      required: [id, customer_id, currency, status, items, total, version, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        customer_id:
+          type: string
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+        status:
+          type: string
+          enum: [open, checked_out]
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Item"
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [bad_request, invalid_input, cart_not_found, item_not_found, cart_closed, empty_cart, internal]
+            message:
+              type: string
